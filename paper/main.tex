@@ -1,0 +1,78 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+\title{ECG Arrhythmia Classification Using Novel Peak Detection and Explainable AI}
+
+\author{
+\IEEEauthorblockN{Author Names}
+\IEEEauthorblockA{Affiliation\\
+Email: you@example.com}
+}
+
+\maketitle
+
+\begin{abstract}
+Electrocardiogram (ECG) arrhythmia classification requires robust beat detection
+in the presence of noise and inter-patient variability. We propose a pipeline
+combining a novel peak-detection fusion of the Fractional Fourier Transform
+(FrFT) and TEager energy operator-based Morphological Analysis (TERMA) with
+Discrete Wavelet Transform (DWT) denoising. Features are optimized using
+SHAP-based explainability, and classification is performed with LightGBM,
+XGBoost, Random Forest, and SVM. We evaluate on the MIT-BIH Arrhythmia
+Database with patient-independent (record-wise) splits to avoid identity
+leakage. % TODO: replace with final numbers
+\end{abstract}
+
+\begin{IEEEkeywords}
+ECG, arrhythmia detection, peak detection, FrFT, TERMA, DWT, SHAP, XGBoost, LightGBM
+\end{IEEEkeywords}
+
+\section{Introduction}
+% TODO: motivation, clinical context, contributions list
+
+\section{Related Work}
+% TODO: summary of the reference paper and competing approaches
+
+\section{Methodology}
+\subsection{Signal Denoising}
+% TODO: DWT denoising details
+\subsection{Novel Peak Detection: FrFT + TERMA Fusion}
+% TODO: fusion algorithm
+\subsection{Feature Extraction and SHAP Optimization}
+% TODO: handcrafted features, SHAP selection
+\subsection{Classifiers}
+% TODO: LightGBM, XGBoost, RandomForest, SVM configurations
+
+\section{Experiments}
+\subsection{Data Validation}
+% TODO: insert tables from reports/data_validation.md (class balance,
+%   outlier rates, multicollinearity drops, leakage audit)
+\subsection{Evaluation Protocol}
+% TODO: record-wise patient-independent split, balanced accuracy, macro-F1
+
+\section{Results}
+% TODO: main results table, comparison with state of the art
+
+\section{Discussion}
+% TODO: interpretability findings, limitations
+
+\section{Conclusion}
+% TODO
+
+\begin{thebibliography}{1}
+\bibitem{ref1}
+L.~S.~C. et~al., ``ECG arrhythmia classification using a novel peak detection
+fusion and explainable AI,'' \emph{Scientific Reports}, vol.~11, 2021.
+\url{https://www.nature.com/articles/s41598-021-97118-5}
+\end{thebibliography}
+
+\end{document}
