@@ -219,11 +219,5 @@ __marimo__/
 #db
 mitdb/
 
-# validation reports (generated)
-reports/
-
-# paper build artifacts
-paper/*.pdf
-paper/*.aux
-paper/*.log
-paper/*.out
+# Records
+docs/

@@ -1,0 +1,61 @@
+# Single source of truth for the pipeline.
+# Every path is resolved against the project root and safe on Windows and Linux.
+
+seed: 42
+fs: 360
+lead_channel: 0          # MLII (Paper 1 uses Lead II)
+
+paths:
+  mitdb: mitdb           # read-only
+  artifacts: artifacts
+  outputs: outputs
+
+split:
+  # de Chazal et al. 2004 inter-patient split, ANSI/AAMI EC57 paced records excluded
+  ds1:
+    ["101","106","108","109","112","114","115","116","118","119","122","124",
+     "201","203","205","207","208","209","215","220","223","230"]
+  ds2:
+    ["100","103","105","111","113","117","121","123","200","202","210","212",
+     "213","214","219","221","222","228","231","232","233","234"]
+  excluded_paced: ["102","104","107","217"]
+
+aami:
+  N: NLRej
+  S: AJSa
+  V: VE
+  F: Ff
+  Q: "/Q"
+
+dwt:                       # Paper 1 "Signal filtering"
+  wavelet: db4
+  baseline_level: 9        # scale 9 ~= 0.5 Hz baseline drift
+  detail_levels: [4, 5, 6] # QRS band 8-20 Hz
+  approx_level: 6
+
+frft:
+  alpha: 0.01              # Paper 1 hit-and-trial value for R enhancement
+
+terma:                     # Paper 1 "R peak detection using the fusion algorithm"
+  qrs_window_ms: 100       # W1, event window ~ QRS duration
+  cycle_window_ms: 400     # W2, cycle window ~ heartbeat duration
+  beta: 0.30               # gamma = beta * mean(enhanced signal)
+  p_window_ms: 80          # W3, P duration (shrunken for arrhythmia cases)
+  qt_window_ms: 400        # W4, QT interval
+  pr_max_ms: 250           # block -> P if its max lies this far before an R
+  rt_max_ms: 400           # block -> T if its max lies this far after an R
+  blank_pre_ms: 83         # 30 samples zeroed before each R
+  blank_post_ms: 167       # 60 samples zeroed after each R
+
+beat:
+  pre_ms: 200
+  post_ms: 400
+  qc_max_drop_ms: 60       # reject segments whose R sits within this of a record edge
+
+detection:
+  tolerance_ms: 30         # TP window used by Paper 1
+  baselines: ["pan_tompkins", "hamilton", "two_average", "xqrs", "gqrs"]
+
+runtime:
+  records: null            # null = all; `run_pipeline.py --records 100,101` overrides
+  n_jobs: -1               # joblib; -1 = all cores

@@ -1,0 +1,344 @@
+{
+  "inventory": {
+    "status": "PASS",
+    "n_records": 48,
+    "fs_set": [
+      360
+    ],
+    "sig_len_set": [
+      650000
+    ],
+    "lead_patterns": [
+      "MLII,V1",
+      "MLII,V2",
+      "MLII,V4",
+      "MLII,V5",
+      "V5,MLII",
+      "V5,V2"
+    ],
+    "total_hours": 24.07,
+    "total_beats": 109460,
+    "beat_min": 1517,
+    "beat_median": 2218,
+    "beat_max": 3362
+  },
+  "integrity": {
+    "status": "PASS",
+    "total_nans": 0,
+    "dup_dat_records": [],
+    "dup_annotation_records": [],
+    "flatline_records_5s": {},
+    "max_flatline_run": 265
+  },
+  "imbalance": {
+    "status": "WARN",
+    "counts": {
+      "N": 90600,
+      "S": 2781,
+      "V": 7235,
+      "F": 1784,
+      "Q": 7060
+    },
+    "imbalance_vs_N": {
+      "S": 32.58,
+      "V": 12.52,
+      "F": 50.78,
+      "Q": 12.83
+    },
+    "worst_ratio": 50.78,
+    "recommendation": "worst pair 50.78:1 > 10.0:1 \u2014 use class weights as baseline; SMOTE only on the feature table inside CV folds (never before split); downsampling N to ~3:1 is the cheaper alternative"
+  },
+  "fit": {
+    "status": "PASS",
+    "models": {
+      "logreg": {
+        "train_bal_acc": 0.8673,
+        "val_bal_acc": 0.8656,
+        "val_macro_f1": 0.6284,
+        "gap": 0.0017
+      },
+      "histgb": {
+        "train_bal_acc": 0.9914,
+        "val_bal_acc": 0.9573,
+        "val_macro_f1": 0.9089,
+        "gap": 0.0341
+      }
+    },
+    "verdict": "good-fit",
+    "best_model": "histgb",
+    "reference": "5-class MIT-BIH beat tasks typically reach 0.75-0.95 balanced accuracy"
+  },
+  "bias_variance": {
+    "status": "WARN",
+    "verdict": "high-variance",
+    "final_train_bal_acc": 0.9925,
+    "final_cv_bal_acc": 0.9344,
+    "gap": 0.058,
+    "optimal_band": "gap <= 0.05 with cv balanced accuracy 0.75-0.95 for this data regime"
+  },
+  "splits": {
+    "status": "PASS",
+    "results": {
+      "logreg|80/20": {
+        "mean": 0.8642,
+        "std": 0.0032
+      },
+      "logreg|70/30": {
+        "mean": 0.8642,
+        "std": 0.0017
+      },
+      "logreg|60/40": {
+        "mean": 0.8655,
+        "std": 0.0017
+      },
+      "histgb|80/20": {
+        "mean": 0.9531,
+        "std": 0.0056
+      },
+      "histgb|70/30": {
+        "mean": 0.9513,
+        "std": 0.0017
+      },
+      "histgb|60/40": {
+        "mean": 0.9527,
+        "std": 0.0041
+      },
+      "logreg|record-wise 70/30": {
+        "mean": 0.5194,
+        "std": 0.0,
+        "test_records": [
+          "105",
+          "107",
+          "118",
+          "119",
+          "122",
+          "201",
+          "207",
+          "209",
+          "214",
+          "219",
+          "230",
+          "231",
+          "232",
+          "234"
+        ]
+      },
+      "histgb|record-wise 70/30": {
+        "mean": 0.39,
+        "std": 0.0,
+        "test_records": [
+          "105",
+          "107",
+          "118",
+          "119",
+          "122",
+          "201",
+          "207",
+          "209",
+          "214",
+          "219",
+          "230",
+          "231",
+          "232",
+          "234"
+        ]
+      }
+    },
+    "best_random_ratio": "80/20",
+    "record_wise_vs_best_random": {
+      "record_wise_bal_acc": 0.39,
+      "best_random_bal_acc": 0.9531,
+      "inflation": 0.5631,
+      "note": "positive inflation = random beat-level split leaks patient identity"
+    },
+    "recommendation": "report record-wise as primary metric; keep a random stratified ratio only for ablation"
+  },
+  "variance_threshold": {
+    "status": "WARN",
+    "variance": {
+      "rr_prev": 0.14397,
+      "rr_next": 0.143971,
+      "rr_ratio": 0.095906,
+      "qrs_width": 2007.541559,
+      "r_amp": 0.740075,
+      "p2p": 0.718906,
+      "max_upslope": 0.014465,
+      "max_downslope": 0.022734,
+      "energy": 8567.971383,
+      "zcr": 0.000389,
+      "mean_amp": 0.091062,
+      "std_amp": 0.032882,
+      "skewness": 2.244115,
+      "kurtosis": 34.070675,
+      "qrs_area": 1321.383709,
+      "t_amp": 0.194689,
+      "pre_mean": 0.090836,
+      "rel_r_amp": 0.670184,
+      "crest": 1.335382,
+      "diff_energy": 0.599849
+    },
+    "cv": [
+      0.4794,
+      0.4794,
+      0.3004,
+      0.7224,
+      0.8758,
+      0.403,
+      0.4812,
+      0.4312,
+      1.2314,
+      0.5788,
+      0.9867,
+      0.5019,
+      0.7144,
+      0.7198,
+      0.635,
+      1.8447,
+      1.1119,
+      0.6532,
+      0.3595,
+      0.7546
+    ],
+    "near_zero_variance_features": [
+      "zcr"
+    ]
+  },
+  "outliers": {
+    "status": "WARN",
+    "z3_pct": {
+      "rr_prev": 0.174,
+      "rr_next": 0.174,
+      "rr_ratio": 1.501,
+      "qrs_width": 0.484,
+      "r_amp": 2.198,
+      "p2p": 0.682,
+      "max_upslope": 1.365,
+      "max_downslope": 0.0,
+      "energy": 1.084,
+      "zcr": 1.596,
+      "mean_amp": 0.629,
+      "std_amp": 2.426,
+      "skewness": 0.033,
+      "kurtosis": 0.045,
+      "qrs_area": 2.311,
+      "t_amp": 1.336,
+      "pre_mean": 0.695,
+      "rel_r_amp": 1.637,
+      "crest": 0.005,
+      "diff_energy": 1.401
+    },
+    "iqr_pct": {
+      "rr_prev": 2.714,
+      "rr_next": 2.713,
+      "rr_ratio": 21.891,
+      "qrs_width": 0.0,
+      "r_amp": 6.251,
+      "p2p": 1.456,
+      "max_upslope": 1.754,
+      "max_downslope": 0.0,
+      "energy": 5.671,
+      "zcr": 4.013,
+      "mean_amp": 5.178,
+      "std_amp": 3.753,
+      "skewness": 0.341,
+      "kurtosis": 0.111,
+      "qrs_area": 4.172,
+      "t_amp": 10.667,
+      "pre_mean": 4.857,
+      "rel_r_amp": 6.679,
+      "crest": 0.014,
+      "diff_energy": 2.859
+    },
+    "flagged_features": [
+      "energy",
+      "mean_amp",
+      "r_amp",
+      "rel_r_amp",
+      "rr_ratio",
+      "t_amp"
+    ]
+  },
+  "correlation": {
+    "status": "WARN",
+    "pairs_over_threshold": [
+      [
+        "r_amp",
+        "rel_r_amp",
+        0.937
+      ],
+      [
+        "p2p",
+        "std_amp",
+        0.886
+      ],
+      [
+        "p2p",
+        "diff_energy",
+        0.803
+      ],
+      [
+        "max_downslope",
+        "diff_energy",
+        0.821
+      ],
+      [
+        "mean_amp",
+        "pre_mean",
+        0.899
+      ],
+      [
+        "std_amp",
+        "qrs_area",
+        0.942
+      ],
+      [
+        "skewness",
+        "kurtosis",
+        0.86
+      ]
+    ],
+    "dropped_features": [
+      "diff_energy",
+      "max_downslope",
+      "mean_amp",
+      "r_amp",
+      "skewness",
+      "std_amp"
+    ],
+    "max_abs_pearson_offdiag": 0.942,
+    "max_abs_spearman_offdiag": 0.938
+  },
+  "mi": {
+    "rr_prev": 0.2176,
+    "rr_next": 0.1331,
+    "rr_ratio": 0.2496,
+    "qrs_width": 0.1583,
+    "r_amp": 0.0994,
+    "p2p": 0.1055,
+    "max_upslope": 0.169,
+    "max_downslope": 0.0556,
+    "energy": 0.0769,
+    "zcr": 0.1259,
+    "mean_amp": 0.0278,
+    "std_amp": 0.1924,
+    "skewness": 0.169,
+    "kurtosis": 0.1778,
+    "qrs_area": 0.2079,
+    "t_amp": 0.0959,
+    "pre_mean": 0.045,
+    "rel_r_amp": 0.1231,
+    "crest": 0.0945,
+    "diff_energy": 0.0562
+  },
+  "leakage": {
+    "status": "PASS",
+    "flagged_pairs": {},
+    "structural": [
+      "rr_next"
+    ],
+    "note": "structural flags are future-information features, not target copies"
+  },
+  "n_beats": 109460,
+  "n_features": 20,
+  "elapsed_s": 226.0
+}

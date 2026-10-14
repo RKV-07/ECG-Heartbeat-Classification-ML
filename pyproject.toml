@@ -1,14 +1,30 @@
 [project]
 name = "arrythmia-np-xai"
 version = "0.1.0"
-description = "Add your description here"
+description = "ECG arrhythmia classification with novel FrFT+TERMA peak detection and SHAP feature optimization"
 readme = "README.md"
-requires-python = ">=3.14"
+requires-python = ">=3.12,<3.15"
 dependencies = [
+    "BorutaShap>=0.3.0",
+    "joblib>=1.4",
+    "lightgbm>=4.5",
     "matplotlib>=3.11.2",
     "numpy>=2.5.3",
     "pandas>=3.0.6",
+    "py-ecg-detectors>=1.1.2",
+    "pyarrow>=18.0",
+    "pywavelets>=1.8",
+    "pyyaml>=6.0.2",
     "scikit-learn>=1.9.1",
     "scipy>=1.18.1",
+    "shap>=0.48",
+    "statsmodels>=0.14.4",
+    "tqdm>=4.67",
     "wfdb>=4.3.1",
+    "xgboost>=3.0",
 ]
+
+# xgboost pulls nvidia-nccl on Linux (GPU runtime, ~300 MB). We train on CPU only,
+# so the override drops it; on Windows it was never required.
+[tool.uv]
+override-dependencies = ["nvidia-nccl-cu13; python_version < '3.0'"]
