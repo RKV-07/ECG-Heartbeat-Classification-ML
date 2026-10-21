@@ -4,7 +4,8 @@ Persisted build plan for the pipeline. Companion documents:
 `docs/pipeline.md` (design audit + revised stages), `docs/split-rationale.md` (why DS1/DS2).
 
 Status: **pass 1 = stages 00–04** (data → detection → benchmark → segmentation → features).
-Stages 05–14 are stubbed, not implemented.
+Stages 05–14 are not implemented; each stage file lands with its implementation
+in its own commit.
 
 ---
 
@@ -15,9 +16,9 @@ Stages 05–14 are stubbed, not implemented.
 | Code layout | `pipeline/` numbered stage files + `common.py`; one file per stage |
 | Entrypoints | `main.py` (runs every stage in order, one log line each); `run_pipeline.py` (`--from`, `--to`, `--records`, `--n-jobs`) |
 | Packaging | uv on server + `requirements.txt` fallback via `uv export` |
-| Python pin | `>=3.11,<3.14` (was `>=3.14`; AGENTS.md rationale restored) |
+| Python pin | `>=3.12,<3.15` (numpy>=2.5 needs 3.12; 3.11 is impossible with the current pin) |
 | Train/test split | de Chazal DS1/DS2, patient-disjoint, paced 102/104/107/217 excluded |
-| Pass 1 scope | stages 00–04 implemented; 05–14 stubs |
+| Pass 1 scope | stages 00–04 implemented; 05–14 pending (one commit each) |
 | Delineation | full P-QRS-T (not R-only) |
 | Detector baselines | Pan-Tompkins, Hamilton, Elgendi TERMA (via `py-ecg-detectors`) + `wfdb` xqrs, gqrs; **no wqrs** (OS-specific binary) |
 | Cuttlefish Algorithm | **cited only, never executed** — rejected alternative in the paper |
@@ -28,7 +29,7 @@ Stages 05–14 are stubbed, not implemented.
 
 ```
 config.yaml                    single source of truth
-main.py                        run stages 01..14 in order, line by line
+main.py                        run implemented stages in order, line by line
 run_pipeline.py                --from N --to M --records R1,R2 --n-jobs K
 pipeline/
   common.py                    config, path safety, atomic writes, cache/manifest, AAMI map, logging
@@ -38,16 +39,7 @@ pipeline/
   s02b_detector_bench.py       SE/+Pr/Err vs .atr and vs 5 baselines
   s03_segment.py               0.2s/0.4s window, delineation QC
   s04_features.py              20 handcrafted features per beat
-  s05_train_prep.py            stub
-  s06_cv_train.py              stub
-  s07_xai_select.py            stub
-  s08_eval.py                  stub
-  s09_ablation.py              stub
-  s10_stats.py                 stub
-  s11_robustness.py            stub
-  s12_error_analysis.py        stub
-  s13_shap_interpret.py        stub
-  s14_deliverables.py          stub
+  s05…s14_*.py                 added together with each implementation, one commit per stage
 requirements.txt               uv export fallback
 artifacts/                     cached intermediates (gitignored)
 outputs/{reports,figures,models}
@@ -108,12 +100,13 @@ BorutaSHAP stays as stage 07.
 
 | Step | Spec |
 |---|---|
-| DWT denoise | db4; pseudo-frequency F_a = F_c·F_s/2^a with F_c ≈ 0.7; decompose to scale 9 (0.5 Hz) for baseline drift removal; then reconstruct from detail levels 4–6 + approximation level 6 (QRS band 8–20 Hz); discard details 1–3 (50 Hz+ muscle noise) |
-| FrFT | Ozaktas digital computation; α = 0.01 for R enhancement; applied to the baseline-free signal |
-| TERMA R | MA_event (W1 ≈ QRS duration) vs threshold = MA_cycle (W2 ≈ heartbeat duration) + γ where γ = β·μ; rectangular pulses → blocks of width W1 → R = argmax in block |
-| P / T | zero 30 samples before and 60 after each detected R (0.083 s / 0.166 s); FrFT; MA_peak (W3 ≈ P duration, 100 ± 20 ms) vs MA_wave (W4 ≈ QT, 400 ± 40 ms); assign block to P if within PR interval of nearest R, to T if within RT interval |
-| Beat window | 72 samples before / 144 after the R annotation (0.2 s / 0.4 s at 360 Hz) |
+| DWT denoise | db4; decompose to scale 9 (~0.5 Hz baseline drift); reconstruct from kept details only: D4-D8 (0.7-22.5 Hz), zero the approximation and D1-D3/D9 |
+| FrFT | Ozaktas digital computation; α = 0.01 for R enhancement; applied to the baseline-free signal in non-overlapping blocks of `frft.block_samples` = 4096 (whole-record FrFT diffracts ~100 samples and destroys apex alignment) |
+| TERMA R | MA_event (W1 ≈ QRS duration) vs threshold = MA_cycle (W2 ≈ heartbeat duration) + γ where γ = β·μ of the enhanced magnitude; rectangular pulses → blocks → R = argmax of the block magnitude; refractory 350 ms with replace-if-larger (tuned on the 8-record dev subset: SE 95.06 / +Pr 95.97 / Err 8.93) |
+| P / T | zero 30 samples before and 60 after each detected R (0.083 s / 0.166 s); re-enhance; MA_peak (W3 ≈ P duration) vs MA_wave (W4 ≈ QT) with the same β; assign each block maximum by its nearest R: within pr_max before → P, within rt_max after → T. One P and one T kept per R (larger magnitude wins). MIT-BIH has no P/T annotations → coverage stats only, never SE |
+| Beat window | 72 samples before / 144 after the **detected R** (0.2 s / 0.4 s at 360 Hz); each detection matched to the nearest `.atr` annotation within 30 ms (greedy one-to-one) for its label; unmatched detections dropped without a label. s03 anchors on the DETECTED peak - the annotation only labels it (locked 2026-10-13) |
 | Detection scoring | TP if a detection lies within **30 ms** of an annotation; report SE, +Pr, Err as in Paper 1 |
+| Benchmark fiducial protocol | the 5 library baselines are scored both **raw** and **refined** (butter-3 5-18 Hz filtfilt, argmax \|x\| within ±120 ms of the raw peak); **fusion peaks are used raw** (the fusion argmax is already apex-aligned; refinement hurts it). Raw-only pan/ham/gqrs would be a strawman (their library outputs lag the signal by +14..+26 / −12 samples) |
 | AAMI mapping | `N = N L R e j`, `S = A a J S`, `V = V E`, `F = F f`, `Q = / Q` (unchanged from validation) |
 
 ## 6. Portability & safety contract (Windows or Linux)

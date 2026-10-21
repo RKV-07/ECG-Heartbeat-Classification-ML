@@ -28,3 +28,24 @@ dependencies = [
 # so the override drops it; on Windows it was never required.
 [tool.uv]
 override-dependencies = ["nvidia-nccl-cu13; python_version < '3.0'"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.12",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+markers = [
+    "integration: requires local data or long-running execution",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F"]

@@ -7,9 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-import sys
 import time
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
@@ -57,8 +55,8 @@ def mitdb_records(cfg: dict) -> list[str]:
     if not rec_file.exists():
         raise FileNotFoundError(
             f"{rec_file} not found - clone mitdb/ (read-only) before running the pipeline")
-    return [l.strip() for l in rec_file.read_text().splitlines()
-            if l.strip() and "/" not in l.strip()]
+    return [line.strip() for line in rec_file.read_text().splitlines()
+            if line.strip() and "/" not in line.strip()]
 
 
 def resolve_records(cfg: dict) -> list[str]:
@@ -177,15 +175,20 @@ def _atomic_write_text(path: Path, text: str) -> None:
 
 
 def read_lead(cfg: dict, record: str) -> np.ndarray:
-    """Read-only access to one lead of one record."""
+    """Read-only access to one lead of one record.
+
+    MLII is selected by sig_name (record 114 stores it on channel 1); the
+    configured lead_channel is only the fallback when the name is missing.
+    """
     import wfdb
 
     mitdb = path_of(cfg, "mitdb")
-    rec = wfdb.rdrecord(str(mitdb / record), channels=[cfg["lead_channel"]],
-                        physical=True)
-    sig = rec.p_signal[:, 0]
+    rec = wfdb.rdrecord(str(mitdb / record), physical=True)
+    names = [str(n) for n in (rec.sig_name or [])]
+    channel = names.index("MLII") if "MLII" in names else cfg["lead_channel"]
+    sig = rec.p_signal[:, channel]
     if np.isnan(sig).any():
-        raise ValueError(f"{record}: NaN samples in lead {cfg['lead_channel']}")
+        raise ValueError(f"{record}: NaN samples in signal channel {channel}")
     return np.asarray(sig, dtype=np.float64)
 
 
@@ -198,6 +201,30 @@ def read_annotations(cfg: dict, record: str) -> tuple[np.ndarray, list[str]]:
 
 def samples_between_ms(cfg: dict, ms: float) -> int:
     return max(1, int(round(cfg["fs"] * ms / 1000.0)))
+
+
+def snap_apex(cfg: dict, sig: np.ndarray, peaks: np.ndarray) -> np.ndarray:
+    """Fiducial refinement: snap detections to the zero-phase-band apex.
+
+    Butterworth-3 bandpass (5-18 Hz) applied zero-phase (filtfilt), then the
+    sample of max |x| within +-window_ms of each candidate. This lifts all
+    library QRS baselines into the literature-comparable range (raw library
+    outputs are not signal-domain argmax); fusion peaks are used raw and are
+    NOT passed through this helper.
+    """
+    from scipy.signal import butter, filtfilt
+
+    fs, refine = cfg["fs"], cfg["refine"]
+    b, a = butter(3, [refine["low_hz"], refine["high_hz"]],
+                  btype="bandpass", fs=fs)
+    x = filtfilt(b, a, sig)
+    half = samples_between_ms(cfg, refine["window_ms"])
+    out = []
+    for p in np.asarray(peaks, dtype=int):
+        lo = max(0, int(p) - half)
+        hi = min(x.size, int(p) + half + 1)
+        out.append(lo + int(np.argmax(np.abs(x[lo:hi]))))
+    return np.asarray(out, dtype=np.int64)
 
 
 def parallel(fn: Callable, items: Iterable, n_jobs: int, desc: str = "") -> list:

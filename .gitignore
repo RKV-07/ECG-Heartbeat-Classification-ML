@@ -216,8 +216,12 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-#db
+# Data (local PhysioNet checkout, read-only)
 mitdb/
 
-# Records
-docs/
+# Pipeline intermediates and generated deliverables
+artifacts/
+outputs/
+
+# Paper build artifacts
+paper/*.pdf

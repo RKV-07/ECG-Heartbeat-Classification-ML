@@ -35,17 +35,24 @@ dwt:                       # Paper 1 "Signal filtering"
 
 frft:
   alpha: 0.01              # Paper 1 hit-and-trial value for R enhancement
+  block_samples: 4096      # whole-record FrFT diffracts (~100 samples at alpha=0.01); blocks keep it local
 
 terma:                     # Paper 1 "R peak detection using the fusion algorithm"
-  qrs_window_ms: 100       # W1, event window ~ QRS duration
+  qrs_window_ms: 140       # W1, event window (tuned on the 8-record dev subset)
   cycle_window_ms: 400     # W2, cycle window ~ heartbeat duration
-  beta: 0.30               # gamma = beta * mean(enhanced signal)
+  beta: 0.5                # gamma = beta * mean(enhanced signal)
+  refractory_ms: 350       # min gap between accepted R peaks (see record 203 caveat)
   p_window_ms: 80          # W3, P duration (shrunken for arrhythmia cases)
   qt_window_ms: 400        # W4, QT interval
   pr_max_ms: 250           # block -> P if its max lies this far before an R
   rt_max_ms: 400           # block -> T if its max lies this far after an R
   blank_pre_ms: 83         # 30 samples zeroed before each R
   blank_post_ms: 167       # 60 samples zeroed after each R
+
+refine:                    # benchmark fiducial protocol (baselines only, never fusion)
+  low_hz: 5.0
+  high_hz: 18.0            # 5-18 Hz ceiling: 97.79% of anns have their band apex within 30 ms
+  window_ms: 120.0         # snap window; smaller than min RR (250 ms, record 203)
 
 beat:
   pre_ms: 200
