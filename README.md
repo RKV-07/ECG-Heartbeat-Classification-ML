@@ -6,7 +6,7 @@ ECG arrhythmia classification with FrFT+TERMA peak detection and explainable fea
 
 > *"Measure the detector before trusting the classifier."*
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
 ![Python](https://img.shields.io/badge/Python-3.12--3.14-blue)
 ![Status](https://img.shields.io/badge/Status-pass%201-orange)
 
@@ -118,6 +118,32 @@ downloaded by the pipeline). Then run the verified stage:
 uv run python -m pipeline.s01_data_labels
 ```
 
+### Run on Google Colab
+
+Everything is in **one notebook**:
+[`notebooks/colab_run.ipynb`](notebooks/colab_run.ipynb). It runs **only stages
+05–14** from cached features — no preprocessing and no MIT-BIH download. Use a
+**CPU** runtime (accelerator **None**), version **2026.07** — the code never
+calls CUDA, so a GPU only consumes quota.
+
+1. Pack the code plus the cached features locally (~11 MB; do not zip the whole
+   folder — `.venv/` is ~740 MB, and do not include other `artifacts/s05…s14`
+   dirs or their stages will be skipped as fresh):
+   ```
+   tar --exclude='__pycache__' --exclude='*.pyc' \
+       -czf "$HOME/Arrythmia-NP-XAI-colab.tar.gz" \
+       config.yaml requirements.txt pyproject.toml main.py run_pipeline.py \
+       data_validation.py pipeline tests notebooks \
+       artifacts/s04/features.parquet
+   ```
+2. Upload the archive to Google Drive (`MyDrive/` root is fine).
+3. Open the notebook in Colab via **File → Upload notebook**, then
+   **Runtime → Run all**. It extracts the tar, installs dependencies, runs
+   stages 05–14, and syncs `artifacts/` and `outputs/` back to Drive.
+
+Full instructions, GPU rationale and troubleshooting are in
+[`docs/colab-setup.md`](docs/colab-setup.md).
+
 ## CLI Usage
 
 Current entrypoint for the implemented stage:
@@ -148,7 +174,10 @@ Arrythmia-NP-XAI/
 │   ├── s03_segment.py        # detected-R anchoring + edge QC
 │   └── s04_features.py       # 20-feature per-beat matrix
 ├── tests/                    # unit tests; integration tests are marked
-├── docs/                     # architecture, plan, split rationale, reports
+├── docs/                     # architecture, plan, split rationale, Colab guide, reports
+│   └── colab-setup.md        # Google Colab setup and GPU selection guide
+├── notebooks/                # runnable Google Colab notebook
+│   └── colab_run.ipynb       # Run All: unpack, install, data, pipeline, sync
 ├── examples/                 # runnable smoke commands
 ├── reports/                  # generated validation report and figures
 ├── .github/workflows/        # lint + test CI
@@ -187,6 +216,7 @@ AAMI superclass mapping used throughout:
 - [x] Unit tests, CI, architecture doc, examples
 - [x] Detector port and full 48-record benchmark (stages 02, 02b)
 - [x] Segmentation and 20-feature matrix (stages 03, 04)
+- [x] Google Colab execution plan, setup guide and notebook
 - [ ] Train prep, grouped CV, in-fold XAI selection (stages 05-07)
 - [ ] Test-set evaluation, ablation, statistics, robustness (stages 08-12)
 - [ ] Error analysis, SHAP interpretation, deliverables (stages 13, 14)
@@ -200,7 +230,7 @@ gate. Run the non-integration test suite and `ruff` before opening a change.
 
 ## License
 
-MIT. See [`LICENSE`](LICENSE).
+GNU General Public License v3.0-or-later. See [`LICENSE`](LICENSE).
 
-Note: `py-ecg-detectors` is GPL-3.0. It is used as a research dependency; revisit
-redistribution if the project is packaged as a product.
+The package links `py-ecg-detectors` (GPL-3.0), so the combined work is
+distributed under GPL-3.0 terms.

@@ -165,7 +165,9 @@ def run(cfg: dict) -> dict:
 
     report = _report_text(cfg, table, coverage, records)
     io.write_report(report, "reports/detector_benchmark.md")
-    (REPO / "reports" / "detector_benchmark.md").write_text(report, encoding="utf-8")
+    tracked = REPO / "reports"
+    tracked.mkdir(parents=True, exist_ok=True)
+    (tracked / "detector_benchmark.md").write_text(report, encoding="utf-8")
     io.mark(records=len(records), detectors=["fusion"] + baselines)
     return _summary(io)
 

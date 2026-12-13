@@ -243,3 +243,39 @@ def setup_matplotlib() -> None:
     import matplotlib
 
     matplotlib.use("Agg")
+
+
+def apply_thresholds(proba, classes, thresholds=None):
+    """Convert probabilities to labels using per-class thresholds (or argmax)."""
+    proba = np.asarray(proba, dtype=float)
+    if thresholds is None:
+        return np.asarray(classes)[proba.argmax(axis=1)]
+    thr = np.asarray(thresholds, dtype=float)
+    return np.asarray(classes)[(proba / thr[None, :]).argmax(axis=1)]
+
+
+def load_calibrator(cfg: dict, model_name: str):
+    """Load per-class isotonic calibrators for a model (None if absent)."""
+    import joblib
+    p = path_of(cfg, "artifacts") / "s06" / f"isotonic_{model_name}.joblib"
+    if not p.exists():
+        return None
+    return joblib.load(p)
+
+
+def apply_calibration(proba, classes, cal):
+    """Map raw predict_proba through per-class isotonic regressors (identity if cal is None).
+
+    Output rows are renormalized to sum to 1 so downstream per-class
+    thresholds (tuned on calibrated probabilities) stay comparable.
+    """
+    proba = np.asarray(proba, dtype=float)
+    if cal is None:
+        return proba
+    cal_classes = list(cal["classes"])
+    out = np.empty_like(proba)
+    for i, c in enumerate(classes):
+        j = cal_classes.index(c)
+        out[:, i] = cal["calibrators"][j].predict(proba[:, i])
+    out = np.clip(out, 1e-9, None)
+    return out / out.sum(axis=1, keepdims=True)

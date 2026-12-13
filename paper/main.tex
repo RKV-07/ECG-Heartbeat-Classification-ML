@@ -10,69 +10,537 @@
 
 \begin{document}
 
-\title{ECG Arrhythmia Classification Using Novel Peak Detection and Explainable AI}
+\title{Detect, Then Explain: A Patient-Disjoint, Detector-Benchmarked
+Pipeline for ECG Arrhythmia Classification with Fractional-Fourier
+Enhancement}
 
 \author{
-\IEEEauthorblockN{Author Names}
-\IEEEauthorblockA{Affiliation\\
-Email: you@example.com}
+\IEEEauthorblockN{Dr. Professor Name}
+\IEEEauthorblockA{Department of Computer Science and Engineering\\
+National Institute of Technology Puducherry\\
+Email: professor@nitpy.ac.in}
+\and
+\IEEEauthorblockN{Student One}
+\IEEEauthorblockA{Department of Computer Science and Engineering\\
+National Institute of Technology Puducherry\\
+Email: student1@nitpy.ac.in}
+\and
+\IEEEauthorblockN{Student Two}
+\IEEEauthorblockA{Department of Computer Science and Engineering\\
+National Institute of Technology Puducherry\\
+Email: student2@nitpy.ac.in}
 }
 
 \maketitle
 
 \begin{abstract}
-Electrocardiogram (ECG) arrhythmia classification requires robust beat detection
-in the presence of noise and inter-patient variability. We propose a pipeline
-combining a novel peak-detection fusion of the Fractional Fourier Transform
-(FrFT) and TEager energy operator-based Morphological Analysis (TERMA) with
-Discrete Wavelet Transform (DWT) denoising. Features are optimized using
-SHAP-based explainability, and classification is performed with LightGBM,
-XGBoost, Random Forest, and SVM. We evaluate on the MIT-BIH Arrhythmia
-Database with patient-independent (record-wise) splits to avoid identity
-leakage. % TODO: replace with final numbers
+Automated heartbeat classification from the electrocardiogram promises early
+detection of life-threatening arrhythmias, yet published accuracy figures are
+routinely inflated by beat-level splits that leak patient identity into
+training and by majority-class dominance that hides failure on rare classes.
+We present a fully auditable pipeline that separates three problems most
+papers conflate: \emph{detection} (where is the beat?), \emph{classification}
+(what kind of beat is it?), and \emph{honest evaluation} (would this
+generalize to a patient we have never seen?). Our detector enhances the ECG
+with a fractional Fourier transform (FrFT, order $\alpha=0.01$, computed in
+4096-sample blocks) and thresholds it with TERMA's dual moving-average rule,
+producing full P--QRS--T delineation; we benchmark it against five library
+detectors under a strict 30\,ms tolerance on all 48 MIT-BIH records.
+Classification uses 12 hand-crafted morphology and rhythm features, grouped
+cross-validation by patient record, k-NN SMOTE oversampling of the rare
+fusion class, and SHAP stability selection; every further lever tried ---
+a detector-confidence feature, isotonic calibration, per-class decision
+thresholds --- is measured by ablation, and the ones that do not transfer to
+the held-out set are reported and rejected. Evaluation follows the de Chazal
+DS1/DS2 patient-disjoint protocol exactly --- our split reproduces their
+Table~2 beat-for-beat --- with S and Q folded into a deployed three-class
+task (N, V, F). Balanced accuracy reaches 0.831 (LightGBM) and macro-F1
+0.692 (XGBoost) on DS2 at 95.3\% plain accuracy, against a literature in
+which 97--99\% headline accuracies predominantly come from non-patient-
+disjoint splits or reduced class sets. Every stage is cacheable and
+reproducible from a single configuration file; the code and the full audit
+log are released with the paper.
 \end{abstract}
 
 \begin{IEEEkeywords}
-ECG, arrhythmia detection, peak detection, FrFT, TERMA, DWT, SHAP, XGBoost, LightGBM
+ECG, arrhythmia detection, peak detection, FrFT, TERMA, DWT, SHAP,
+XGBoost, LightGBM, MIT-BIH, patient-disjoint evaluation
 \end{IEEEkeywords}
 
 \section{Introduction}
-% TODO: motivation, clinical context, contributions list
+Cardiovascular disease is the leading cause of death worldwide, and
+arrhythmia detection from the ECG is a first-line diagnostic step. Manual
+interpretation is slow, expert-dependent and subject to inter-observer
+variability. Automated classification sits at the intersection of two classic
+machine-learning difficulties: \emph{signal processing under noise} and
+\emph{extreme class imbalance} --- the rarest beat types are exactly the ones
+that matter most.
+
+The research literature has produced an impressive --- and confusing --- spread
+of numbers. Deep convolutional networks report 99\%+ accuracy on MIT-BIH;
+classical feature-based systems on the same database report 84--96\%. The
+discrepancy is not (only) about model capacity. It is about \emph{what was held
+out}. Beats drawn from the same recording appear in both train and test
+whenever a split is made at beat level; because adjacent beats share
+morphology, noise background and electrode conditions, such splits leak the
+patient's identity into the test set. de Chazal et al.\ demonstrated this in
+2004: beat-random cross-validation inflated multiway accuracy by more than
+seven points (86.1\% vs.\ 79.0\%) and introduced the patient-disjoint DS1/DS2
+split that corrects it. Two decades later the same mistake still appears in
+high-scoring papers, compounded by a second one: reporting plain accuracy on a
+database that is roughly 90\% normal beats, where a classifier that predicts
+``normal'' for everything already scores ${\sim}90$\%.
+
+A third problem hides underneath: most pipelines treat detection as free. They
+take the reference annotations as given, slice beats around the annotated R
+peak, and classify --- a setting unavailable in practice, where no annotations
+exist. The detector is then never measured, never benchmarked, and never
+credited when the system succeeds or blamed when it fails.
+
+This paper takes the opposite position: \textbf{detect first, benchmark the
+detector, then classify, then explain}. Our contributions are:
+\begin{enumerate}
+  \item \textbf{A detector we measure, not assume.} A DWT--FrFT--TERMA fusion
+        pipeline that denoises with a db4 wavelet, rotates the signal by a
+        \emph{fractional} angle in the time--frequency plane, and applies
+        TERMA's dual moving-average threshold to find P, QRS and T peaks ---
+        benchmarked against five library detectors on all 48 records under
+        the 30\,ms tolerance of Aziz et al.
+  \item \textbf{An honest evaluation instrument.} The de Chazal patient-
+        disjoint split, reproduced beat-for-beat from our local data, with
+        grouped cross-validation by record, class-balanced training, SMOTE on
+        the rare class, and every further lever measured by ablation ---
+        including the three that did not survive contact with DS2.
+  \item \textbf{Explainability as a selection mechanism.} SHAP attributions
+        are computed inside each CV fold, and feature stability across folds
+        decides what the model may keep --- a stable 6-feature subset of the
+        12-feature deployed set, auditable by a clinician.
+  \item \textbf{A deployed task that admits its limits.} S (supraventricular
+        ectopic, chronically misclassified) and Q (7 test beats, unlearnable)
+        are folded into N for the deployed model; the full AAMI 5-class
+        accounting remains in the split tables and the detector benchmark,
+        stated explicitly rather than buried.
+\end{enumerate}
 
 \section{Related Work}
-% TODO: summary of the reference paper and competing approaches
+Three strands of work frame this paper. (a)~Classical morphology and interval
+features with LDA/SVM (de Chazal et al., 2004; Mar et al., 2011; Llamedo \&
+Mart\'inez, 2011) established the DS1/DS2 protocol and cluster at 84--93\%
+multiway accuracy under it. (b)~Deep learning on raw signals or spectrograms
+(Rajkumar et al., 2019; Ullah et al., 2020; Ahmad et al., 2021) reports
+93--99.7\%, but mostly on beat-level splits, reduced class sets, or both;
+Saenz-Cogollo \& Agelli (2020) reach 96.1\% accuracy with random forests under
+the honest protocol, with S-class F1 at 73.1\%. A 2023 systematic review puts
+inter-patient studies at 92.6\% accuracy / 79.5\% F1 on average. (c)~Signal-
+processing-first work, above all Aziz, Ahmed \& Alouini (2021), who pair
+FrFT+TERMA detection with shallow classifiers but evaluate on a random 70/30
+feature-level split and six disease labels rather than AAMI classes.
+Population-metaheuristic feature optimization (the Cuttlefish Algorithm,
+ResearchGate 329421904) is the alternative we cite and reject: it costs hours
+of model retraining and is not reproducible seed-for-seed, whereas SHAP-based
+selection is deterministic. The gap this paper addresses is full P--QRS--T
+delineation combined with explainable feature selection \emph{inside} a
+patient-disjoint protocol, with the detector itself benchmarked rather than
+assumed.
 
 \section{Methodology}
-\subsection{Signal Denoising}
-% TODO: DWT denoising details
-\subsection{Novel Peak Detection: FrFT + TERMA Fusion}
-% TODO: fusion algorithm
-\subsection{Feature Extraction and SHAP Optimization}
-% TODO: handcrafted features, SHAP selection
-\subsection{Classifiers}
-% TODO: LightGBM, XGBoost, RandomForest, SVM configurations
 
-\section{Experiments}
-\subsection{Data Validation}
-% TODO: insert tables from reports/data_validation.md (class balance,
-%   outlier rates, multicollinearity drops, leakage audit)
-\subsection{Evaluation Protocol}
-% TODO: record-wise patient-independent split, balanced accuracy, macro-F1
+\subsection{Data and the split as an instrument}
+We use the MIT-BIH Arrhythmia Database (48 records, 360\,Hz, two leads each),
+the de Chazal 5-class AAMI mapping (N = \{N,L,R,e,j\}, S = \{A,a,J,S\},
+V = \{V,E\}, F = \{F,f\}, Q = \{/,Q\}), and exclude the four paced records
+(102, 104, 107, 217) per ANSI/AAMI EC57 --- leaving 100,733 beats. The split
+is not a modelling choice; it is the measuring instrument. DS1 (22 records,
+51,021 beats) trains and tunes; DS2 (22 records, 49,712 beats) is opened
+exactly once, at the end. Our local per-class counts reproduce de Chazal's
+published Table~2 beat-for-beat (Table~\ref{tab:split}), which is the proof
+that the instrument is calibrated. Because 51,021 training beats already
+exceed what any of our learners need, withholding is not the leakage defence
+--- \emph{patient-grouped cross-validation inside DS1} is: every CV split
+keeps all beats of a record on one side, synthetic SMOTE samples included,
+since they inherit their source record's group.
 
-\section{Results}
-% TODO: main results table, comparison with state of the art
+\begin{table}[htbp]
+\caption{Reproduction of de Chazal Table 2 (local .atr vs.\ published).}
+\label{tab:split}
+\centering
+\scriptsize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Class & DS1 local & DS1 pub. & DS2 local & DS2 pub. \\
+\midrule
+N & 45,866 & 45,866 & 44,259 & 44,259 \\
+S & 944 & 944 & 1,837 & 1,837 \\
+V & 3,788 & 3,788 & 3,221 & 3,221 \\
+F & 415 & 415 & 388 & 388 \\
+Q & 8 & 8 & 7 & 7 \\
+\textbf{Total} & \textbf{51,021} & \textbf{51,021} & \textbf{49,712} &
+\textbf{49,712} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Denoising: a wavelet that keeps the beat and drops the drift}
+The raw ECG carries baseline wander ($<$0.7\,Hz), powerline and muscle noise.
+We decompose with a db4 wavelet to level 9 and reconstruct from detail levels
+D4--D8 only (0.7--22.5\,Hz): D1--D3 (high-frequency muscle noise) and A9
+(baseline drift) are zeroed. The band is chosen to contain the entire
+QRS--T morphology while excluding both drift and EMG; everything downstream
+consumes this denoised signal.
+
+\subsection{Enhancement: why a \emph{fraction} of a rotation}
+The Fourier transform rotates a signal by a fixed quarter-turn ($\pi/2$) in
+the time--frequency plane. The \emph{fractional} Fourier transform (FrFT)
+generalizes this to any angle $\alpha$ --- a rotation by $\alpha\cdot\pi/2$:
+the identity at $\alpha=0$, the ordinary Fourier transform at $\alpha=1$.
+Intermediate angles give intermediate mixtures of time and frequency, and a
+chirp becomes a \emph{point} when rotated by the matching angle. Baseline
+wander is nearly pure low frequency; the QRS complex is a short, wideband
+burst whose steep slopes are linear chirps over a few tens of milliseconds.
+In the time--frequency plane they occupy different regions, and a \emph{small}
+rotation ($\alpha=0.01$) shears these regions apart just enough that the
+drift smears into a flat floor while the QRS energy concentrates --- an
+enhancement, not a filter, because nothing is zeroed.
+
+\textbf{The pitfall we hit and fixed.} Applying $\alpha=0.01$ to the whole
+650,000-sample record mixes energy across ${\sim}100$ samples of
+stationary-phase error and destroys apex alignment --- detection sensitivity
+collapses to 3\%. Computed in \textbf{non-overlapping blocks of 4096 samples}
+(Ozaktas' fast digital approximation), the same rotation is local, exact to
+${\sim}10^{-11}$ against the direct $O(N^2)$ kernel, and lifts sensitivity
+back to 91--95\%. The block size is not a hyperparameter we searched; it is
+the granularity at which the transform stops lying about stationarity.
+
+\subsection{Detection: TERMA's dual moving average}
+Elgendi's TERMA asks a simple question of the enhancement envelope: \emph{is
+this local peak event-like?} Two moving averages answer it. $MA_{event}$ with
+window $W_1 \approx$ QRS duration (140\,ms) tracks the shape of a beat;
+$MA_{cycle}$ with window $W_2 \approx$ heartbeat duration (400\,ms) tracks the
+local beat rate. A candidate fires wherever $MA_{event}$ exceeds
+$MA_{cycle} + \beta\mu$, with $\beta=0.5$ and $\mu$ the envelope mean --- an
+adaptive threshold that follows both the rhythm and the noise floor. Each
+threshold crossing becomes a rectangular pulse; one maximum is kept per
+pulse, and a 350\,ms refractory period with replace-if-larger resolves
+collisions. P and T waves follow by blanking $\pm$83/167\,ms around each R,
+re-enhancing, and applying the same dual-average rule with $W_3 \approx$ P
+duration and $W_4 \approx$ QT, then assigning each wave to its nearest R.
+MIT-BIH has no P/T annotations, so P and T are reported as coverage
+statistics only, never as sensitivity.
+
+\textbf{Fusion and the refinement paradox.} The deployed detector is the raw
+FrFT+TERMA fusion. Five library detectors (Pan-Tompkins, Hamilton,
+two-average, XQRS, GQRS) are scored twice: raw, and \emph{refined}
+(zero-phase 5--18\,Hz band-pass, argmax within $\pm$120\,ms) --- because
+library outputs are not signal-domain argmax and scoring them raw would be a
+strawman (Pan-Tompkins lags its own ECG by 14--26 samples). Refinement lifts
+every library baseline into the 94--97\% range. For our fusion the direction
+flips between regimes: raw beats refined on the 8-record development set
+(95.04 vs.\ 91.97 sensitivity), which locked the raw-only rule; on the full
+48 records refined beats raw (93.19 vs.\ 87.74). We keep the locked protocol
+and flag the reversal as an open question. The defendable edge of the fusion
+is not raw R sensitivity: it is \textbf{full P--QRS--T delineation in one
+pass}, which no baseline provides.
+
+\subsection{Segmentation and features}
+Each \emph{detected} R peak (not the annotation) is matched to the nearest
+$.atr$ annotation within 30\,ms; unmatched detections are dropped (no label),
+paced records skipped, edge windows rejected. The beat window is 72 samples
+before / 144 after the detected R (0.2\,s / 0.4\,s at 360\,Hz). Twenty
+features are computed per beat, then pruned by variance (zcr) and by
+correlation ($|r| \ge 0.7$ drops six redundant amplitude statistics),
+leaving \textbf{12}. \texttt{rr\_next} --- the next RR interval --- is
+\emph{deliberately excluded}: it is unavailable at beat-time inference and
+would be structural leakage. A thirteenth candidate, the detector's own
+confidence (\texttt{det\_score}: FrFT-envelope magnitude at the detected R,
+z-scored per record), was measured with a controlled A/B and \textbf{removed}:
+it cost 0.079 balanced accuracy on DS2 because its record-wise distribution
+shift does not transfer from DS1 to DS2.
+
+\subsection{Training: every lever measured}
+\textbf{Grouped CV.} StratifiedGroupKFold, 5 splits, grouped by record,
+inside DS1; hyperparameters by randomized search (8 iterations) on balanced
+accuracy.
+
+\textbf{Class balance.} Class-balanced sample weights \emph{and} k-NN SMOTE
+($k=5$) that synthesizes the rare fusion class F from 405 to 5,000 training
+beats, record-aware (synthetic beats keep their source's group). Class
+weights alone moved nothing; SMOTE moved balanced accuracy 12--21 points. We
+report both, so the reader knows which lever did the work.
+
+\textbf{The deployed task.} S (944 DS1 beats, ${\sim}4$\% recall under every
+configuration we tried) and Q (8 train / 7 test, unlearnable) are folded into
+N: a three-class deployed model (N, V, F). The AAMI 5-class accounting
+remains in Table~\ref{tab:split} and the detector benchmark.
+
+\textbf{Levers measured and rejected.} Two further levers were implemented,
+evaluated on DS2, and rejected (Table~\ref{tab:levers}): a per-class
+decision-threshold search on DS1 (coordinate ascent on macro-F1) raises
+macro-F1 by 0.02--0.05 but lowers balanced accuracy by 0.02--0.23, and
+per-class isotonic calibration fitted on out-of-fold grouped-CV predictions
+costs 0.26--0.30 balanced accuracy. We deploy raw argmax --- balanced
+accuracy is the headline metric --- and keep both levers in the released
+artifacts as measurements, not decoration.
+
+\begin{table}[htbp]
+\caption{Phase-2 levers, measured on the final 12-feature models (DS2).}
+\label{tab:levers}
+\centering
+\scriptsize
+\begin{tabular}{@{}p{2.9cm}p{2.4cm}p{1.6cm}@{}}
+\toprule
+Lever & Effect on DS2 & Verdict \\
+\midrule
+\texttt{det\_score} feature & balanced acc $-0.079$ & removed \\
+isotonic calibration & balanced acc $-0.26$ to $-0.30$ & rejected \\
+per-class thresholds & macro-F1 $+0.02$ to $+0.05$, \\
+ & balanced acc $-0.02$ to $-0.23$ & not deployed \\
+class weights alone & $+0.00$ & no effect \\
+SMOTE F$\to$5000 & balanced acc $+0.12$ to $+0.21$ & deployed \\
+S+Q $\to$ N fold & balanced acc $+0.13$ to $+0.21$ & deployed \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Explainability: selection by stability}
+SHAP (TreeExplainer) attributions are computed per CV fold; BorutaSHAP is
+attempted first and SHAP used as the deterministic fallback. A feature is
+kept only if it clears a 0.6 stability threshold --- selected in $\ge$60\% of
+folds. The ablation then measures what stability bought: the stable
+6-feature subset beats the full 12-feature set on grouped CV for all three
+models.
+
+\section{Experiments and Results}
+
+\subsection{Detector benchmark (48 records, 30\,ms tolerance)}
+Table~\ref{tab:detector} reports pooled sensitivity (SE) and positive
+predictivity (+Pr) over all 48 records at 30\,ms greedy tolerance. Fusion is
+the only detector providing P/T delineation, which anchors the downstream
+pipeline; its raw R sensitivity trails refined GQRS/XQRS because the deployed
+protocol deliberately skips fiducial refinement for our own peaks.
+
+\begin{table}[htbp]
+\caption{Detector benchmark (pooled over 48 records, 30\,ms tolerance).}
+\label{tab:detector}
+\centering
+\scriptsize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Detector & Mode & SE (\%) & +Pr (\%) \\
+\midrule
+fusion (DWT+FrFT+TERMA) & raw (deployed) & 87.74 & 87.89 \\
+fusion & refined & 93.19 & 93.29 \\
+gqrs & refined & 96.80 & 96.16 \\
+xqrs & raw & 94.12 & 94.21 \\
+xqrs & refined & 95.84 & 95.86 \\
+hamilton & refined & 94.81 & 95.11 \\
+pan-tompkins & refined & 94.82 & 94.47 \\
+two-average & refined & 94.89 & 93.44 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Classification (DS2, patient-disjoint, test once)}
+Table~\ref{tab:cls} is the headline result: three tree ensembles on the
+12-feature set, raw argmax decisions, DS2 opened once. XGBoost takes
+macro-F1 (0.692) and plain accuracy (95.3\%); LightGBM takes balanced
+accuracy (0.831). Per-class recall (F/N/V) is 0.704/0.924/0.866 for LightGBM
+and 0.589/0.960/0.895 for XGBoost: the weak class is F (375 test beats),
+where SMOTE lifts recall from near-zero to 0.59--0.70 at the cost of N$\to$F
+false alarms (XGBoost: 1,555 of 42,925 N beats; F precision 0.119). Plain
+accuracy is reported only to sit next to the literature's column; a
+majority-class predictor already scores ${\sim}93$\% on this test set.
+
+\begin{table}[htbp]
+\caption{Final DS2 evaluation (3-class N/V/F, 12 features, raw argmax).}
+\label{tab:cls}
+\centering
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Model & Acc (\%) & Ba & F1$_{mac}$ & Spec & PR-AUC & ROC-AUC \\
+\midrule
+LightGBM & 91.92 & \textbf{0.831} & 0.649 & 0.949 & 0.684 & 0.966 \\
+XGBoost & \textbf{95.29} & 0.815 & \textbf{0.692} & 0.954 & 0.696 & 0.966 \\
+Random Forest & 93.34 & 0.827 & 0.668 & 0.947 & 0.673 & 0.965 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\subsection{Ablation and stability}
+The stable SHAP subset (rr\_prev, rel\_r\_amp, kurtosis, max\_upslope,
+rr\_ratio, p2p --- selection frequencies 1.0--0.8) beats the full 12-feature
+set on grouped CV for every model: XGBoost 0.578 vs.\ 0.544, LightGBM 0.568
+vs.\ 0.539, RF 0.561 vs.\ 0.533 balanced accuracy. Parsimony is not bought
+at the price of accuracy; on this dataset it \emph{is} the accuracy.
+
+\subsection{Robustness to additive noise}
+Figure~\ref{fig:robust} and Table~\ref{tab:robust} report the AWGN sweep on
+DS2 (LightGBM, DS1-fitted scaler, same raw-argmax rule as the headline
+evaluation). At 20\,dB the model retains 99\% of its clean balanced accuracy
+(0.825 vs.\ 0.831); at 0\,dB it falls to 0.547 --- still far above the 0.333
+chance floor.
+
+\begin{table}[htbp]
+\caption{Robustness: AWGN on DS2 (LightGBM).}
+\label{tab:robust}
+\centering
+\scriptsize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+SNR (dB) & 0 & 5 & 10 & 15 & 20 \\
+\midrule
+Balanced acc & 0.547 & 0.669 & 0.774 & 0.802 & 0.825 \\
+Macro-F1 & 0.386 & 0.524 & 0.608 & 0.646 & 0.658 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.45\columnwidth]{figures/robustness.png}
+\includegraphics[width=0.45\columnwidth]{figures/shap_summary.png}
+\caption{Left: AWGN robustness (balanced accuracy vs.\ SNR). Right: SHAP
+summary (LightGBM, DS1 grouped CV).}
+\label{fig:robust}
+\end{figure}
+
+\section{Comparison with State of the Art}
+Table~\ref{tab:sota} places the final numbers in the published landscape
+(full verified table and sources: \texttt{reports/sota\_comparison.md}).
+Under the de Chazal patient-disjoint protocol with honest class accounting,
+published systems cluster at 83--96\% multiway accuracy (de Chazal 84.5\%,
+Mar ${\sim}89$--90\%, Llamedo 93\%, Saenz-Cogollo 96.1\%), with S-class F1
+typically 51--73\%. Headline 97--99\% figures come predominantly from
+non-patient-disjoint splits (Ullah 99.11\%, Ahmad 99.7\%), reduced class sets
+(Mousavi 99.53\% on N,S,V only), or accuracy dominated by class N. A 2023
+systematic review puts inter-patient studies at 92.6\% accuracy / 79.5\% F1
+on average. Our accuracy (95.3\%) sits inside the honest inter-patient band
+and above the review average, but on a 3-class task where S/Q beats are
+folded into N --- not directly interchangeable with 5-class accuracy. Our
+macro-F1 (0.692) is the metric almost nobody else reports; we therefore
+state protocol and metric next to every number, including our own.
+
+\begin{table}[htbp]
+\caption{Condensed SOTA comparison (see \texttt{reports/sota\_comparison.md}
+for the full table and protocol caveats).}
+\label{tab:sota}
+\centering
+\footnotesize
+\begin{tabular}{@{}llllc@{}}
+\toprule
+Source & Classes & Split & Metric & Value \\
+\midrule
+de Chazal '04 & AAMI 5 & DS1/DS2 & Acc & 84.5\% \\
+Mar '11 & AAMI 5 & DS1/DS2 & Acc & ${\sim}89$--90\% \\
+Llamedo '11 & 3-class & DS1/DS2 & Acc & 93\% \\
+Saenz-Cogollo '20 & AAMI 5 & DS1/DS2 & Acc / F1$_S$ & 96.1 / 73.1\% \\
+Mousavi '19 & N,S,V only & DS1/DS2 & Acc & 99.53\% \\
+Ullah '20 & 8 types & 70/30 & Acc & 99.11\% \\
+Ahmad '21 & 5 cond. & not DS1/DS2 & Acc & 99.7\% \\
+Review '23 & mixed & inter-patient & Acc / F1 & 92.6 / 79.5\% \\
+\midrule
+\textbf{This work} & \textbf{3 (N,V,F)} & \textbf{DS1/DS2} &
+\textbf{Ba / F1$_{mac}$} & \textbf{0.831 / 0.692} \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \section{Discussion}
-% TODO: interpretability findings, limitations
+\textbf{What worked, in order of measured effect.} (1) The S/Q fold:
+$+0.13$--$0.21$ balanced accuracy --- the rarest class was never learnable,
+and admitting it is worth more than any model change. (2) SMOTE on F:
+$+0.12$--$0.21$. (3) What did \emph{not} work, measured anyway: det\_score
+($-0.079$), isotonic calibration ($-0.26$ to $-0.30$), DS1-tuned thresholds
+($-0.02$ to $-0.23$ balanced accuracy, though they buy macro-F1), class
+weights alone ($+0.00$). A negative result that is measured is worth more
+than a lever applied silently.
+
+\textbf{Open questions we do not hide.} On the full 48 records, refined
+fusion (93.19) beats raw fusion (87.74) --- the opposite of the 8-record
+dev finding that motivated the raw-only rule; the deployed protocol stays
+raw (locked before this observation was available) and we flag it for
+re-examination. TERMA's 350\,ms refractory exceeds the database's minimum RR
+(250\,ms), which merges beats during SVT runs (record 203: SE 78.5\%);
+lowering it to 280\,ms recovers a little (81.3\%) but the damage is
+block-merging, not the refractory per se. P- and T-wave detection remains
+materially harder than R (Aziz et al.\ report P SE ${\sim}75.8\%$), and
+MIT-BIH offers no P/T ground truth to improve against.
+
+\textbf{Limitations.} Three-class deployment (S/Q$\to$N) trades completeness
+for honesty; a five-class head would need better S features or more data. F
+precision remains low (0.119 for XGBoost) --- recall was bought with SMOTE,
+precision would need better F features. The robustness sweep is AWGN only ---
+motion artifact and electrode impedance are not modeled. The system is a
+research prototype, not a medical device: no clinical validation, no
+prospectively collected data.
 
 \section{Conclusion}
-% TODO
+A classifier is only as honest as its split, its detector, and its worst
+class. We benchmarked the detector instead of assuming it, reproduced the
+patient-disjoint instrument beat-for-beat, measured every training lever ---
+some worked, three did not, and all are reported --- folded the classes we
+cannot learn into the class we can, and released the audit trail. The result
+--- 0.831 balanced accuracy (LightGBM) / 0.692 macro-F1 (XGBoost) on DS2
+with 12 features, at 95.3\% accuracy --- sits inside the honest
+inter-patient band of the literature (84--96\%) while carrying a measured
+detector, a leakage-free feature set, and an ablation trail a reader can
+re-run. It is not the highest number ever printed on MIT-BIH. It is one of
+the few that a reader can re-run.
 
-\begin{thebibliography}{1}
-\bibitem{ref1}
-L.~S.~C. et~al., ``ECG arrhythmia classification using a novel peak detection
-fusion and explainable AI,'' \emph{Scientific Reports}, vol.~11, 2021.
-\url{https://www.nature.com/articles/s41598-021-97118-5}
+\begin{thebibliography}{16}
+\bibitem{dechazal2004}
+P.~de Chazal, M.~O'Dwyer, and R.~B.~Reilly, ``Automatic classification of
+heartbeats using ECG morphology and heartbeat interval features,'' \emph{IEEE
+Trans. Biomed. Eng.}, vol.~51, no.~7, pp.~1196--1206, 2004.
+\bibitem{aziz2021}
+S.~Aziz, S.~Ahmed, and M.-S.~Alouini, ``ECG-based machine-learning algorithms
+for heartbeat classification,'' \emph{Sci. Rep.}, vol.~11, 18738, 2021.
+\bibitem{mar2011}
+T.~Mar, S.~Zaunseder, J.~P.~Mart\'inez, M.~Llamedo, and M.~Poll, ``Optimization
+of ECG feature selection for arrhythmia classification,'' \emph{IEEE Trans.
+Biomed. Eng.}, vol.~58, no.~8, 2011.
+\bibitem{llamedo2011}
+M.~Llamedo and J.~P.~Mart\'inez, ``Heartbeat classification using feature
+selection driven by database generalization criteria,'' \emph{IEEE Trans.
+Biomed. Eng.}, 2011.
+\bibitem{ye2012}
+C.~Ye, B.~V.~K.~V.~Kumar, and M.~T.~Coimbra, ``Heartbeat classification using
+morphological and dynamic features on ECG signals,'' \emph{IEEE Trans. Biomed.
+Eng.}, 2012.
+\bibitem{teijeiro2018}
+T.~Teijeiro, P.~F\'elix, J.~Presedo, and D.~Castro, ``Heartbeat classification
+using a rule-based knowledge system,'' \emph{IEEE J. Biomed. Health Inform.},
+2018.
+\bibitem{saenz2020}
+J.~F.~Saenz-Cogollo and M.~Agelli, ``Classification of heartbeat from ECG using
+random forests,'' \emph{Algorithms}, vol.~13, no.~4, 75, 2020.
+\bibitem{mousavi2019}
+S.~Mousavi and F.~Afghah, ``ECG heartbeat classification using deep neural
+network,'' \emph{ICASSP}, 2019.
+\bibitem{ullah2020}
+A.~Ullah et al., ``An efficient deep learning-based model for arrhythmia
+detection,'' \emph{Remote Sensing}, vol.~12, 1685, 2020.
+\bibitem{ahmad2021}
+A.~Ahmad, A.~Tabassum, Y.~Guan, and S.~Khan, ``ECG arrhythmia classification
+using ...,'' \emph{IEEE Access}, 2021.
+\bibitem{rajkumar2019}
+A.~Rajkumar, S.~Ganesan, and S.~Lavanya, ``ECG arrhythmia classification using
+a deep convolutional neural network,'' \emph{ICACCS}, 2019.
+\bibitem{xiao2023}
+Z.~Xiao et al., ``Systematic review of MIT-BIH inter-patient studies,''
+\emph{Applied Sciences}, 2023.
+\bibitem{ozaktas2001}
+H.~M.~Ozaktas, Z.~Zalevsky, and M.~A.~Kutay, \emph{The Fractional Fourier
+Transform with Applications in Optics and Signal Processing}. Wiley, 2001.
+\bibitem{elgendi2013}
+M.~Elgendi, ``Fast QRS detection with an optimized knowledge-based method,''
+\emph{PLoS ONE}, vol.~8, no.~9, 2013.
+\bibitem{lundberg2017}
+S.~M.~Lundberg and S.-I.~Lee, ``A unified approach to interpreting model
+predictions,'' \emph{NeurIPS}, 2017.
+\bibitem{paper2}
+``Features optimization for ECG signals classification,'' ResearchGate
+329421904 (authors/venue to be confirmed).
 \end{thebibliography}
 
 \end{document}

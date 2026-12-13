@@ -1,7 +1,6 @@
 """Run every pipeline stage in order, one log line each.
 
-Pass 1 = stages 01-04 (02b is the detector benchmark); 05-14 are stubs that
-keep the order honest.
+Stages 01-14 (02b is the detector benchmark).
 
     uv run python main.py
 """

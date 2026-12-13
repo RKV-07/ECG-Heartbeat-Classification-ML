@@ -225,3 +225,6 @@ outputs/
 
 # Paper build artifacts
 paper/*.pdf
+
+# Pseudocode design specs (local only, not tracked)
+psc/

@@ -3,6 +3,7 @@ name = "arrythmia-np-xai"
 version = "0.1.0"
 description = "ECG arrhythmia classification with novel FrFT+TERMA peak detection and SHAP feature optimization"
 readme = "README.md"
+license = "GPL-3.0-or-later"
 requires-python = ">=3.12,<3.15"
 dependencies = [
     "BorutaShap>=0.3.0",

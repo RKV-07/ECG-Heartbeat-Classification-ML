@@ -52,3 +52,28 @@ def test_stage_io_rejects_path_traversal(tmp_path):
         io.path("..")
     with pytest.raises(ValueError):
         io.path("nested/file.parquet")
+
+
+def test_apply_calibration_identity_and_renormalize():
+    import numpy as np
+    from pipeline.common import apply_calibration
+
+    proba = np.array([[0.7, 0.2, 0.1], [0.1, 0.6, 0.3]])
+    classes = ["F", "N", "V"]
+    # None calibrator -> identity
+    assert np.allclose(apply_calibration(proba, classes, None), proba)
+
+    class _Iso:
+        def __init__(self, lo, hi):
+            self.lo, self.hi = lo, hi
+
+        def predict(self, x):
+            return np.clip(x, self.lo, self.hi)
+
+    cal = {"classes": classes,
+           "calibrators": [_Iso(0.0, 0.5), _Iso(0.0, 1.0), _Iso(0.0, 1.0)]}
+    out = apply_calibration(proba, classes, cal)
+    assert np.all(out.sum(axis=1) == pytest.approx(1.0))
+    assert (out >= 0).all()
+    # F proba clipped 0.7 -> 0.5, then row renormalized: 0.5 / (0.5+0.2+0.1)
+    assert out[0, 0] == pytest.approx(0.625)
