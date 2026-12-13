@@ -217,10 +217,9 @@ AAMI superclass mapping used throughout:
 - [x] Detector port and full 48-record benchmark (stages 02, 02b)
 - [x] Segmentation and 20-feature matrix (stages 03, 04)
 - [x] Google Colab execution plan, setup guide and notebook
-- [ ] Train prep, grouped CV, in-fold XAI selection (stages 05-07)
-- [ ] Test-set evaluation, ablation, statistics, robustness (stages 08-12)
-- [ ] Error analysis, SHAP interpretation, deliverables (stages 13, 14)
-- [ ] Restore and fill `paper/main.tex`
+- [x] Train prep, grouped CV, in-fold XAI selection (stages 05-07)
+- [x] Test-set evaluation, ablation, statistics, robustness (stages 08-12)
+- [x] Error analysis, SHAP interpretation, deliverables (stages 13, 14)
 
 ## Contributing
 
